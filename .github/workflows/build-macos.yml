@@ -1,0 +1,93 @@
+name: Build Atari 520ST for Apple Silicon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Apple Silicon macOS runner. All compilation happens in GitHub Actions,
+    # not on the user's Mac.
+    runs-on: macos-14-xlarge
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Hatari and bundling utility
+        run: |
+          brew update
+          brew install hatari dylibbundler
+
+      - name: Download and include free EmuTOS firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "package/Atari 520ST.app/Contents/Resources/Firmware"
+          curl -fL --retry 3 \
+            "https://sourceforge.net/projects/emutos/files/emutos/1.4/emutos-512k-1.4.zip/download" \
+            -o /tmp/emutos.zip
+          mkdir -p /tmp/emutos
+          unzip -q /tmp/emutos.zip -d /tmp/emutos
+          ROM="$(find /tmp/emutos -type f \( -iname 'etos512*.img' -o -iname 'etos512*.rom' \) -print -quit)"
+          if [[ -z "$ROM" ]]; then
+            echo "No 512 KiB EmuTOS image found in downloaded archive."
+            find /tmp/emutos -type f
+            exit 1
+          fi
+          cp "$ROM" "package/Atari 520ST.app/Contents/Resources/Firmware/etos512k.img"
+          test "$(stat -f%z "package/Atari 520ST.app/Contents/Resources/Firmware/etos512k.img")" -ge 500000
+
+      - name: Compile native Apple Silicon app and bundle Hatari
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="package/Atari 520ST.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Engine" "$APP/Contents/Resources/Frameworks"
+
+          swiftc -parse-as-library \
+            -target arm64-apple-macosx13.0 \
+            -framework SwiftUI -framework AppKit \
+            Sources/Atari520STApp.swift \
+            -o "$APP/Contents/MacOS/Atari520ST"
+
+          cp "$(brew --prefix hatari)/bin/hatari" "$APP/Contents/Resources/Engine/hatari"
+          chmod 755 "$APP/Contents/Resources/Engine/hatari"
+
+          dylibbundler -od -b \
+            -x "$APP/Contents/Resources/Engine/hatari" \
+            -d "$APP/Contents/Resources/Frameworks" \
+            -p "@executable_path/../Frameworks/"
+
+          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleName</key><string>Atari 520ST</string>
+          <key>CFBundleDisplayName</key><string>Atari 520ST</string>
+          <key>CFBundleIdentifier</key><string>com.atari520st.mac</string>
+          <key>CFBundleExecutable</key><string>Atari520ST</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>LSMinimumSystemVersion</key><string>13.0</string>
+          <key>NSPrincipalClass</key><string>NSApplication</string>
+          <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+
+          # Local ad-hoc signature; notarisation requires the user's Apple Developer account.
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+
+      - name: Create downloadable app archive
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            "package/Atari 520ST.app" "Atari-520ST-Apple-Silicon.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atari-520ST-Apple-Silicon
+          path: Atari-520ST-Apple-Silicon.zip
+          if-no-files-found: error
+          retention-days: 30

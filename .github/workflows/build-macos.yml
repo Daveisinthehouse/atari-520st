@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   build:
-    # Standard GitHub-hosted M1 runner; available to public repositories.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -20,10 +19,10 @@ jobs:
           echo "Runner architecture: $(uname -m)"
           test "$(uname -m)" = "arm64"
 
-      - name: Install Hatari and bundling utility
+      - name: Install Hatari, SDL3 and bundling utility
         run: |
           brew update
-          brew install hatari dylibbundler
+          brew install hatari sdl3 dylibbundler
 
       - name: Download and include free EmuTOS firmware
         shell: bash
@@ -44,12 +43,14 @@ jobs:
           cp "$ROM" "package/Atari 520ST.app/Contents/Resources/Firmware/etos512k.img"
           test "$(stat -f%z "package/Atari 520ST.app/Contents/Resources/Firmware/etos512k.img")" -ge 500000
 
-      - name: Compile native Apple Silicon app and bundle Hatari
+      - name: Compile app and bundle Hatari runtime libraries
         shell: bash
         run: |
           set -euo pipefail
           APP="package/Atari 520ST.app"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Engine" "$APP/Contents/Resources/Frameworks"
+          ENGINE="$APP/Contents/Resources/Engine"
+          FRAMEWORKS="$APP/Contents/Resources/Frameworks"
+          mkdir -p "$APP/Contents/MacOS" "$ENGINE" "$FRAMEWORKS"
 
           swiftc -parse-as-library \
             -target arm64-apple-macosx13.0 \
@@ -57,13 +58,32 @@ jobs:
             Sources/Atari520STApp.swift \
             -o "$APP/Contents/MacOS/Atari520ST"
 
-          cp "$(brew --prefix hatari)/bin/hatari" "$APP/Contents/Resources/Engine/hatari"
-          chmod 755 "$APP/Contents/Resources/Engine/hatari"
+          cp "$(brew --prefix hatari)/bin/hatari" "$ENGINE/hatari"
+          chmod 755 "$ENGINE/hatari"
+
+          # Bundle the SDL3 runtime explicitly; Hatari may reference it through
+          # an @rpath that dylibbundler does not resolve reliably.
+          SDL3_LIB="$(find "$(brew --prefix sdl3)" -type f -name 'libSDL3*.dylib' -print -quit)"
+          if [[ -z "$SDL3_LIB" ]]; then
+            echo "SDL3 dylib not found after Homebrew installation."
+            exit 1
+          fi
+          cp -L "$SDL3_LIB" "$FRAMEWORKS/$(basename "$SDL3_LIB")"
+          SDL3_DEP="$(otool -L "$ENGINE/hatari" | awk '/SDL3/ {print $1; exit}')"
+          if [[ -n "$SDL3_DEP" ]]; then
+            install_name_tool -change "$SDL3_DEP" \
+              "@executable_path/../Frameworks/$(basename "$SDL3_LIB")" "$ENGINE/hatari"
+          fi
 
           dylibbundler -od -b \
-            -x "$APP/Contents/Resources/Engine/hatari" \
-            -d "$APP/Contents/Resources/Frameworks" \
+            -x "$ENGINE/hatari" \
+            -d "$FRAMEWORKS" \
             -p "@executable_path/../Frameworks/"
+
+          echo "Hatari linked libraries:"
+          otool -L "$ENGINE/hatari"
+          echo "Bundled frameworks:"
+          find "$FRAMEWORKS" -maxdepth 2 -type f -print
 
           cat > "$APP/Contents/Info.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
@@ -80,7 +100,6 @@ jobs:
           </dict></plist>
           PLIST
 
-          # Local ad-hoc signature; notarisation requires the user's Apple Developer account.
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
 

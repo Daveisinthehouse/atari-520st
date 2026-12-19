@@ -63,7 +63,7 @@ jobs:
 
           # Bundle the SDL3 runtime explicitly; Hatari may reference it through
           # an @rpath that dylibbundler does not resolve reliably.
-          SDL3_LIB="$(find "$(brew --prefix sdl3)" -type f -name 'libSDL3*.dylib' -print -quit)"
+          SDL3_LIB="$(find "$(brew --prefix sdl3)" \( -type f -o -type l \) -name 'libSDL3*.dylib' -print -quit)"
           if [[ -z "$SDL3_LIB" ]]; then
             echo "SDL3 dylib not found after Homebrew installation."
             exit 1

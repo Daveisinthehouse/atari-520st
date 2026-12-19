@@ -1,27 +1,27 @@
-# Atari 520ST — cloud-built, self-contained Mac app
+# Atari 520ST — self-contained Apple Silicon Mac app
 
-This project is designed to produce one `Atari 520ST.app` for an Apple Silicon Mac. The build runs on a hosted Apple Silicon macOS runner, so **you do not need to install Xcode, Homebrew, Hatari, or developer tools on your Mac**.
+The repository now includes a GitHub Actions workflow that builds a native Apple Silicon macOS application on a hosted Mac runner. No Xcode, Homebrew, Hatari, or developer tools need to be installed on your own Mac.
 
-## One-time setup (using GitHub's website)
+## Build and download
 
-1. Create a new GitHub repository named `atari-520st`.
-2. Upload the contents of this ZIP into the repository (keep the `.github/workflows/build-macos.yml` path).
-3. Open the repository's **Actions** tab.
-4. Select **Build Atari 520ST for Apple Silicon** and choose **Run workflow**. A push to `main` also starts a build.
-5. When the run completes, open it and download the `Atari-520ST-Apple-Silicon` artifact.
-6. Unzip it and move `Atari 520ST.app` into Applications. Open it.
+1. Open the **Actions** tab in this repository.
+2. Select **Build Atari 520ST for Apple Silicon**.
+3. Open the latest run. A push to `main` starts this workflow automatically.
+4. When it finishes successfully, open the run's **Artifacts** section and download `Atari-520ST-Apple-Silicon`.
+5. Unzip it and move `Atari 520ST.app` to Applications.
 
-The cloud build installs Hatari and its libraries on the temporary runner, bundles Hatari's dylib dependencies into the app, and includes the freely licensed EmuTOS 512 KiB ROM. Those tools are not installed on your Mac.
+The build downloads Hatari and its dependencies on the temporary cloud runner, bundles them in the app, and includes the free EmuTOS firmware. These are not installed on your Mac.
 
-## Runtime
+## Included
 
-- Apple Silicon arm64; macOS 13 or later.
-- Hatari provides accurate ST hardware emulation and opens its emulation display in its own window.
-- EmuTOS firmware is bundled. No Atari proprietary TOS ROM is required.
-- Floppy images: use **Insert floppy…** to select `.ST` or `.MSA` images.
+- Native arm64 SwiftUI launcher with a classic Atari-inspired interface.
+- Hatari Atari ST emulation engine bundled in the app.
+- EmuTOS 512 KiB compatible firmware.
+- Floppy image picker for Atari ST disk images.
 
-## Important distribution note
+## Compatibility and notes
 
-The workflow creates an ad-hoc signed app, not an Apple-notarised app. macOS may warn that it cannot verify the developer. You can use Finder's Open command from the app's context menu if you trust the build you initiated. Notarisation requires an Apple Developer account and credentials, which are deliberately not included.
-
-Hatari is GPL-licensed; EmuTOS is GPLv2. Their notices and source obligations should be retained when redistributing the resulting bundle. This is a personal-use build template, not an official Atari product.
+- Apple Silicon (M1/M2/M3/M4); macOS 13 or later.
+- Hatari opens its emulation display in a separate window.
+- The build is ad-hoc signed, not notarised. macOS may show a first-open security warning. Notarisation requires an Apple Developer account.
+- Hatari and EmuTOS are open-source projects; preserve their licences and notices when redistributing.
